@@ -9,6 +9,8 @@ interface ProviderBalanceResponse {
   lastUpdated: string;
   status: 'online' | 'offline';
   message?: string;
+  errorType?: 'AUTH_ERROR' | 'PARSE_ERROR' | 'NETWORK_ERROR' | 'PROVIDER_ERROR';
+  lastKnownBalance?: number | null;
 }
 
 export function useProviderBalance(providerName: string = 'A1Topup') {

@@ -107,28 +107,52 @@ const getProviderBalance = async (req, res, next) => {
     const balanceData = await providerService.balance();
 
     if (!balanceData || !balanceData.success) {
+      const wallet = await ProviderWallet.findOne({ providerName }).lean().catch(() => null);
       return res.status(502).json({
         success: false,
         provider: providerName,
         message: 'Provider is currently unreachable or returned an error.',
+        errorType: 'PROVIDER_ERROR',
+        lastKnownBalance: wallet?.lastCheckedAt ? wallet.balance : null,
+        lastUpdated: wallet?.lastCheckedAt || null,
         status: 'offline'
       });
     }
+
+    const now = new Date();
+    await ProviderWallet.findOneAndUpdate(
+      { providerName },
+      {
+        $set: {
+          balance: balanceData.balance,
+          currency: balanceData.currency || 'INR',
+          lastCheckedAt: now,
+        },
+      },
+      { upsert: true }
+    ).catch((err) => {
+      console.error('[ProviderController] Failed to persist last known balance:', err.message);
+    });
 
     res.status(200).json({
       success: true,
       provider: providerName,
       balance: balanceData.balance,
       currency: balanceData.currency || 'INR',
-      lastUpdated: new Date().toISOString(),
+      lastUpdated: now.toISOString(),
       status: 'online'
     });
   } catch (error) {
+    const providerName = req.query.providerName || 'A1Topup';
     console.error(`[ProviderController] getProviderBalance error:`, error.message);
+    const wallet = await ProviderWallet.findOne({ providerName }).lean().catch(() => null);
     res.status(502).json({
       success: false,
-      provider: req.query.providerName || 'A1Topup',
+      provider: providerName,
       message: error.message || 'Failed to fetch provider balance.',
+      errorType: error.code || 'PROVIDER_ERROR',
+      lastKnownBalance: wallet?.lastCheckedAt ? wallet.balance : null,
+      lastUpdated: wallet?.lastCheckedAt || null,
       status: 'offline'
     });
   }

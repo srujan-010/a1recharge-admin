@@ -11,43 +11,69 @@ class A1TopupProvider extends ProviderInterface {
     });
   }
 
+  _validateConfig() {
+    if (!config.token || !config.baseUrl) {
+      const err = new Error('A1 Topup configuration is incomplete. Check A1TOPUP_API_TOKEN environment variable.');
+      err.code = 'AUTH_ERROR';
+      throw err;
+    }
+  }
+
+  _sanitizeMessage(message) {
+    const text = String(message || 'Unknown provider error');
+    if (config.token && text.includes(config.token)) {
+      return text.split(config.token).join('***');
+    }
+    return text;
+  }
+
+  _createTypedError(message, code) {
+    const err = new Error(this._sanitizeMessage(message));
+    err.code = code;
+    return err;
+  }
+
   /**
    * Health check validates configuration, reachability, and authentication.
    */
   async health() {
     try {
-      if (!config.username || !config.password || !config.baseUrl) {
-        throw new Error('A1 Topup configuration is incomplete.');
-      }
+      this._validateConfig();
 
       const response = await this.client.get('/recharge/balance', {
         params: {
-          username: config.username,
-          pwd: config.password,
+          token: config.token,
           format: config.format || 'json',
         }
       });
 
       if (response.status === 200 && response.data !== undefined) {
-        if (typeof response.data === 'object' && response.data.status === 'ERROR') {
-          throw new Error(`Provider Auth Failed: ${response.data.message || 'Invalid credentials'}`);
+        if (typeof response.data === 'object' && response.data !== null) {
+          const rawStatus = String(response.data.status || response.data.Status || '').toUpperCase().trim();
+          if (rawStatus === 'ERROR' || rawStatus === 'FAILED' || rawStatus === 'FAILURE') {
+            throw this._createTypedError(
+              `Provider Auth Failed: ${response.data.message || 'Invalid API token or IP'}`,
+              'AUTH_ERROR'
+            );
+          }
         }
 
         return {
           success: true,
           status: 'healthy',
           message: 'Connected to A1 Topup successfully.',
-          latency: response.headers['x-response-time'] || 'unknown',
+          latency: response.headers?.['x-response-time'] || 'unknown',
         };
       }
 
       throw new Error(`Unexpected provider response status: ${response.status}`);
     } catch (error) {
-      console.error('[A1TopupProvider] Health check failed:', error.message);
+      const safeMsg = this._sanitizeMessage(error.response?.data?.message || error.message);
+      console.error('[A1TopupProvider] Health check failed:', safeMsg);
       return {
         success: false,
         status: 'unhealthy',
-        message: error.response?.data?.message || error.message,
+        message: safeMsg,
       };
     }
   }
@@ -57,23 +83,21 @@ class A1TopupProvider extends ProviderInterface {
    */
   async balance() {
     try {
-      if (!config.username || !config.password || !config.baseUrl) {
+      if (!config.token || !config.baseUrl) {
         console.error('[A1TopupProvider] Incomplete config:', {
           baseUrl: config.baseUrl,
-          username: config.username,
-          hasPassword: !!config.password
+          hasToken: !!config.token,
         });
-        throw new Error('A1 Topup configuration is incomplete. Check A1TOPUP_USERNAME and A1TOPUP_PASSWORD environment variables.');
+        this._validateConfig();
       }
 
       const params = {
-        username: config.username,
-        pwd: config.password,
+        token: config.token,
         format: config.format || 'json',
       };
 
       console.log(`[A1TopupProvider] GET ${config.baseUrl}/recharge/balance`);
-      console.log(`[A1TopupProvider] Query Params: username=${params.username}, pwd=***, format=${params.format}`);
+      console.log(`[A1TopupProvider] Query Params: token=***, format=${params.format}`);
 
       const response = await this.client.get('/recharge/balance', { params });
 
@@ -81,29 +105,36 @@ class A1TopupProvider extends ProviderInterface {
       console.log(`[A1TopupProvider] Raw Response Data:`, response.data);
 
       if (response.status === 200 && response.data !== undefined && response.data !== null) {
-        let rawData = response.data;
+        const rawData = response.data;
         let numericBalance = null;
 
         // Case 1: Raw data is a number (e.g., 394.49)
         if (typeof rawData === 'number') {
           numericBalance = rawData;
-        } 
-        // Case 2: Raw data is a string containing numeric value (e.g., "394.49")
-        else if (typeof rawData === 'string' && !isNaN(Number(rawData.trim()))) {
+        }
+        // Case 2: Raw data is a non-empty string containing numeric value (e.g., "394.49")
+        else if (typeof rawData === 'string' && rawData.trim() !== '' && !isNaN(Number(rawData.trim()))) {
           numericBalance = parseFloat(rawData.trim());
-        } 
+        }
         // Case 3: Raw data is a JSON object (e.g., { balance: 394.49 } or { status: "SUCCESS", balance: 394.49 })
         else if (typeof rawData === 'object') {
-          if (rawData.status === 'ERROR') {
-            throw new Error(`Provider Auth Failed: ${rawData.message || 'Invalid credentials or IP'}`);
+          const rawStatus = String(rawData.status || rawData.Status || '').toUpperCase().trim();
+          if (rawStatus === 'ERROR' || rawStatus === 'FAILED' || rawStatus === 'FAILURE') {
+            throw this._createTypedError(
+              `Provider Auth Failed: ${rawData.message || 'Invalid API token or IP'}`,
+              'AUTH_ERROR'
+            );
           }
-          if (rawData.balance !== undefined && !isNaN(Number(rawData.balance))) {
+          if (rawData.balance !== undefined && rawData.balance !== null && String(rawData.balance).trim() !== '' && !isNaN(Number(rawData.balance))) {
             numericBalance = parseFloat(rawData.balance);
           }
         }
 
         if (numericBalance === null || isNaN(numericBalance)) {
-          throw new Error(`Invalid balance format returned from provider: ${JSON.stringify(rawData)}`);
+          throw this._createTypedError(
+            `Invalid balance format returned from provider: ${JSON.stringify(rawData)}`,
+            'PARSE_ERROR'
+          );
         }
 
         console.log(`[A1TopupProvider] Parsed Balance: ${numericBalance}`);
@@ -115,10 +146,33 @@ class A1TopupProvider extends ProviderInterface {
         };
       }
 
-      throw new Error(`Unexpected provider response status: ${response.status}`);
+      throw this._createTypedError(`Unexpected provider response status: ${response.status}`, 'PROVIDER_ERROR');
     } catch (error) {
-      console.error('[A1TopupProvider] Balance check failed:', error.message);
-      throw new Error(`Provider Balance Error: ${error.response?.data?.message || error.message}`);
+      let errorCode = error.code;
+      if (!errorCode) {
+        if (error.response?.status === 401 || error.response?.status === 403) {
+          errorCode = 'AUTH_ERROR';
+        } else if (!error.response) {
+          errorCode = 'NETWORK_ERROR';
+        } else {
+          errorCode = 'PROVIDER_ERROR';
+        }
+      }
+
+      const rawMessage = error.response?.data?.message || error.message;
+      const safeMessage = this._sanitizeMessage(rawMessage);
+      console.error(`[A1TopupProvider] Balance check failed (${errorCode}):`, safeMessage);
+
+      const prefix = errorCode === 'AUTH_ERROR'
+        ? 'Provider Authentication Error'
+        : errorCode === 'PARSE_ERROR'
+        ? 'Provider Balance Parse Error'
+        : errorCode === 'NETWORK_ERROR'
+        ? 'Provider Network Error'
+        : 'Provider Balance Error';
+
+      const wrappedMessage = safeMessage.startsWith('Provider ') ? safeMessage : `${prefix}: ${safeMessage}`;
+      throw this._createTypedError(wrappedMessage, errorCode);
     }
   }
 
@@ -127,22 +181,20 @@ class A1TopupProvider extends ProviderInterface {
    */
   async operators() {
     try {
-      // Endpoint depends on actual A1 Topup docs. Assuming /api/operators
+      this._validateConfig();
+
       const response = await this.client.get('/api/operators', {
         params: {
-          username: config.username,
-          password: config.password,
-          format: config.format,
+          token: config.token,
+          format: config.format || 'json',
         }
       });
 
       if (response.status === 200 && response.data) {
         if (response.data.status === 'ERROR') {
-            throw new Error(`Failed to fetch operators: ${response.data.message}`);
+          throw this._createTypedError(`Failed to fetch operators: ${response.data.message}`, 'AUTH_ERROR');
         }
-        
-        // Normalize response to generic format
-        // Assumes provider returns an array or object containing operators
+
         return {
           success: true,
           data: response.data.operators || response.data,
@@ -151,8 +203,9 @@ class A1TopupProvider extends ProviderInterface {
 
       throw new Error(`Unexpected provider response status: ${response.status}`);
     } catch (error) {
-      console.error('[A1TopupProvider] Fetch operators failed:', error.message);
-      throw new Error(`Provider Operators Error: ${error.response?.data?.message || error.message}`);
+      const safeMsg = this._sanitizeMessage(error.response?.data?.message || error.message);
+      console.error('[A1TopupProvider] Fetch operators failed:', safeMsg);
+      throw this._createTypedError(`Provider Operators Error: ${safeMsg}`, error.code || 'PROVIDER_ERROR');
     }
   }
 
@@ -161,12 +214,12 @@ class A1TopupProvider extends ProviderInterface {
    */
   async plans(operatorCode, circleCode) {
     try {
-      // Assuming /api/plans
+      this._validateConfig();
+
       const response = await this.client.get('/api/plans', {
         params: {
-          username: config.username,
-          password: config.password,
-          format: config.format,
+          token: config.token,
+          format: config.format || 'json',
           operator: operatorCode,
           circle: circleCode,
         }
@@ -174,9 +227,9 @@ class A1TopupProvider extends ProviderInterface {
 
       if (response.status === 200 && response.data) {
         if (response.data.status === 'ERROR') {
-            throw new Error(`Failed to fetch plans: ${response.data.message}`);
+          throw this._createTypedError(`Failed to fetch plans: ${response.data.message}`, 'AUTH_ERROR');
         }
-        
+
         return {
           success: true,
           data: response.data.plans || response.data,
@@ -185,21 +238,24 @@ class A1TopupProvider extends ProviderInterface {
 
       throw new Error(`Unexpected provider response status: ${response.status}`);
     } catch (error) {
-      console.error('[A1TopupProvider] Fetch plans failed:', error.message);
-      throw new Error(`Provider Plans Error: ${error.response?.data?.message || error.message}`);
+      const safeMsg = this._sanitizeMessage(error.response?.data?.message || error.message);
+      console.error('[A1TopupProvider] Fetch plans failed:', safeMsg);
+      throw this._createTypedError(`Provider Plans Error: ${safeMsg}`, error.code || 'PROVIDER_ERROR');
     }
   }
+
   /**
    * Execute Recharge
    */
   async recharge(options) {
     const { orderId, mobileNumber, amount, operatorCode, circleCode } = options;
-    
+
     try {
+      this._validateConfig();
+
       const payload = {
-        username: config.username,
-        pwd: config.password,
-        format: config.format,
+        token: config.token,
+        format: config.format || 'json',
         number: mobileNumber,
         amount: amount,
         operatorcode: operatorCode,
@@ -210,7 +266,7 @@ class A1TopupProvider extends ProviderInterface {
       console.log('\n--- A1 TOPUP RECHARGE API LOG ---');
       console.log(`URL: ${config.baseUrl}/recharge/api`);
       console.log(`Method: GET`);
-      console.log(`Payload: ${JSON.stringify({ ...payload, pwd: '***' })}`);
+      console.log(`Payload: ${JSON.stringify({ ...payload, token: '***' })}`);
 
       // Most Indian topup APIs strictly use GET with query parameters
       const response = await this.client.get('/recharge/api', { params: payload });
@@ -221,9 +277,10 @@ class A1TopupProvider extends ProviderInterface {
 
       return this._normalizeResponse(response.data, orderId);
     } catch (error) {
-      console.error('[A1TopupProvider] Recharge failed:', error.message);
+      const safeMsg = this._sanitizeMessage(error.response?.data?.message || error.message);
+      console.error('[A1TopupProvider] Recharge failed:', safeMsg);
       // Determine if error is a timeout or reachability issue to mark as PENDING instead of FAILED
-      if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
+      if (error.code === 'ECONNABORTED' || (error.message && error.message.includes('timeout'))) {
         return {
           success: false,
           status: 'PENDING',
@@ -232,11 +289,11 @@ class A1TopupProvider extends ProviderInterface {
           orderId: orderId,
         };
       }
-      
+
       return {
         success: false,
         status: 'FAILED',
-        message: error.response?.data?.message || error.message,
+        message: safeMsg,
         providerTransactionId: null,
         orderId: orderId,
       };
@@ -248,19 +305,21 @@ class A1TopupProvider extends ProviderInterface {
    */
   async status(providerTransactionId) {
     try {
+      this._validateConfig();
+
       const response = await this.client.get('/recharge/status', {
         params: {
-          username: config.username,
-          pwd: config.password,
-          format: config.format,
+          token: config.token,
+          format: config.format || 'json',
           orderid: providerTransactionId, // Actually the docs say orderid
         }
       });
 
-      return this._normalizeResponse(response.data);
+      return this._normalizeResponse(response.data, providerTransactionId);
     } catch (error) {
-      console.error('[A1TopupProvider] Status check failed:', error.message);
-      throw new Error(`Provider Status Error: ${error.response?.data?.message || error.message}`);
+      const safeMsg = this._sanitizeMessage(error.response?.data?.message || error.message);
+      console.error('[A1TopupProvider] Status check failed:', safeMsg);
+      throw this._createTypedError(`Provider Status Error: ${safeMsg}`, error.code || 'PROVIDER_ERROR');
     }
   }
 
@@ -268,6 +327,17 @@ class A1TopupProvider extends ProviderInterface {
    * Helper to normalize A1 Topup response
    */
   _normalizeResponse(data, orderId = null) {
+    if (!data || typeof data !== 'object') {
+      return {
+        success: false,
+        status: 'PENDING',
+        message: 'Invalid or empty response from provider',
+        providerTransactionId: null,
+        operatorReference: null,
+        orderId: orderId,
+      };
+    }
+
     // This maps A1 Topup's specific fields to our generic format
     let status = 'PENDING';
     
