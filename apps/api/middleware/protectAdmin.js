@@ -6,6 +6,10 @@ const AdminUser = require('../models/AdminUser');
  * @returns {Function} Express middleware
  */
 const protectAdmin = async (req, res, next) => {
+  if (req.method === 'OPTIONS') {
+    return next();
+  }
+
   try {
     // Check for token in Authorization header
     const authHeader = req.headers.authorization;

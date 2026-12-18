@@ -1,8 +1,14 @@
+const { applyCorsHeaders } = require('../config/cors');
+
 const errorHandler = (err, req, res, next) => {
   console.error('Express Error Handler:', err);
-  
+
+  applyCorsHeaders(req, res);
+
   let statusCode = err.statusCode || res.statusCode;
-  if (statusCode === 200) {
+  if (err.message === 'Not allowed by CORS') {
+    statusCode = 403;
+  } else if (statusCode === 200) {
     statusCode = 500;
   }
   

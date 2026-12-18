@@ -10,6 +10,7 @@ const morgan = require('morgan');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const { errorHandler } = require('./middleware/errorHandler');
+const { corsOptions } = require('./config/cors');
 
 const { initFirebaseAdmin } = require('./config/firebase');
 
@@ -37,34 +38,8 @@ if (
 
 const app = express();
 
-const allowedOrigins = [
-  'https://a1recharge.com',
-  'https://staging.a1recharge.com',
-  'https://a1recharge-admin.vercel.app',
-  'https://a1recharge-admin.onrender.com',
-];
-
-const corsOptions = {
-  origin: (origin, callback) => {
-    // Allow server-to-server or requests with no origin
-    if (!origin) return callback(null, true);
-    if (process.env.NODE_ENV !== 'production') return callback(null, true);
-    if (allowedOrigins.includes(origin)) return callback(null, true);
-    
-    // Allow Vercel preview/production deployments and Render backend domains
-    if (/\.vercel\.app$/.test(origin) || /\.onrender\.com$/.test(origin)) return callback(null, true);
-    
-    // Allow local development origins
-    if (/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) return callback(null, true);
-    
-    return callback(new Error('Not allowed by CORS'));
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Platform', 'X-App-Version', 'Accept', 'Origin', 'X-Requested-With', 'idempotency-key', 'Idempotency-Key'],
-};
-
 app.use(cors(corsOptions));
+app.options('/{*splat}', cors(corsOptions));
 app.use(express.json());
 // app.use(helmet());
 app.use(morgan('dev'));
@@ -134,13 +109,14 @@ fast2SMSWalletMonitorWorker.start();
 const a1topupWalletMonitorWorker = require('./workers/a1topupWalletMonitorWorker');
 a1topupWalletMonitorWorker.start();
 
-const PORT = process.env.ADMIN_PORT || 5001;
+const PORT = process.env.PORT || process.env.ADMIN_PORT || 5001;
 
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
+    origin: corsOptions.origin,
+    methods: ['GET', 'POST'],
+    credentials: true
   }
 });
 

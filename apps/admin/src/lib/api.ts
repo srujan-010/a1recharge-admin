@@ -35,6 +35,10 @@ const getBaseUrl = (): string => {
   return 'http://localhost:5001/api';
 };
 
+export const getBackendOrigin = (): string => {
+  return getBaseUrl().replace(/\/api\/?$/, '');
+};
+
 // Get token from localStorage (client-side only)
 const getToken = () => {
   if (typeof window !== 'undefined') {

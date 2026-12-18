@@ -2,6 +2,10 @@ const jwt = require('jsonwebtoken');
 const AdminUser = require('../models/AdminUser');
 
 const protectAdmin = async (req, res, next) => {
+  if (req.method === 'OPTIONS') {
+    return next();
+  }
+
   let token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {

@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
-
-const SOCKET_URL = process.env.NEXT_PUBLIC_API_URL?.replace('/api', '') || 'http://localhost:5001';
+import { getBackendOrigin } from '@/lib/api';
 
 export function useSocket() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
+    const socketUrl = getBackendOrigin();
+
     // Connect to the socket server
-    const socketInstance = io(SOCKET_URL, {
-      transports: ['websocket'],
+    const socketInstance = io(socketUrl, {
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
       autoConnect: true,
     });
 
