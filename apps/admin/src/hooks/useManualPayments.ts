@@ -28,6 +28,23 @@ export interface ManualPaymentItem {
   verifiedAt?: string;
   verifiedBy?: { _id: string; name: string; email?: string };
   verifiedByName?: string;
+  paidAt?: string | null;
+  paidBy?: { _id: string; name: string; email?: string } | null;
+  paidByName?: string | null;
+  unpaidAt?: string | null;
+  unpaidBy?: { _id: string; name: string; email?: string } | null;
+  unpaidByName?: string | null;
+  statusHistory?: Array<{
+    _id?: string;
+    action: 'CREATED' | 'MARKED_PAID' | 'MARKED_UNPAID';
+    previousStatus?: string | null;
+    newStatus: string;
+    paymentMethod?: string | null;
+    changedAt: string;
+    changedBy?: string | null;
+    changedByName: string;
+    paidAtSnapshot?: string | null;
+  }>;
   createdBy: { _id: string; name: string; email?: string };
   createdByName: string;
   referenceNumber?: string;
@@ -180,8 +197,25 @@ export function useUpdatePaymentStatus() {
     },
     onSuccess: (data) => {
       toast.success(data.message || 'Payment status updated!');
+      const updatedManualPayment = data?.data?.manualPayment as ManualPaymentItem | undefined;
+      if (updatedManualPayment?._id) {
+        queryClient.setQueriesData<ManualPaymentsResponse>(
+          { queryKey: ['manual-payments'] },
+          (old) => {
+            if (!old?.data) return old;
+            return {
+              ...old,
+              data: old.data.map((item) =>
+                item._id === updatedManualPayment._id ? { ...item, ...updatedManualPayment } : item
+              ),
+            };
+          }
+        );
+      }
       queryClient.invalidateQueries({ queryKey: ['manual-payments'] });
       queryClient.invalidateQueries({ queryKey: ['manual-payment-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['manual-payment-details'] });
+      queryClient.invalidateQueries({ queryKey: ['manual-payment-reconciliation'] });
       queryClient.invalidateQueries({ queryKey: ['global-transactions'] });
       queryClient.invalidateQueries({ queryKey: ['global-ledger'] });
       queryClient.invalidateQueries({ queryKey: ['retailer-manual-payments'] });

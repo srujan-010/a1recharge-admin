@@ -260,6 +260,8 @@ const manualCreditDebit = async (req, res, next) => {
     // 3. Create Linked ManualPayment Document if it was a Credit
     let manualPayment = null;
     if (isCredit) {
+      const now = new Date();
+      const isInitialPaid = canonicalPaymentStatus === 'PAID';
       manualPayment = await ManualPayment.create({
         paymentId: refId,
         retailerId: retailer._id,
@@ -270,19 +272,34 @@ const manualCreditDebit = async (req, res, next) => {
         paymentMethod: canonicalMethod,
         paymentStatus: canonicalPaymentStatus,
         walletStatus: 'CREDITED',
-        status: canonicalPaymentStatus === 'PAID' ? 'VERIFIED' : 'PENDING',
-        paymentDate: new Date(),
+        status: isInitialPaid ? 'VERIFIED' : 'PENDING',
+        paymentDate: now,
         walletCredited: true,
-        walletCreditedAt: new Date(),
+        walletCreditedAt: now,
         walletCreditedBy: adminId,
         walletCreditedByName: adminName,
         walletTransactionId: transaction._id,
         walletLedgerId: ledger._id,
         createdBy: adminId,
         createdByName: adminName,
-        verifiedAt: canonicalPaymentStatus === 'PAID' ? new Date() : null,
-        verifiedBy: canonicalPaymentStatus === 'PAID' ? adminId : null,
-        verifiedByName: canonicalPaymentStatus === 'PAID' ? adminName : null,
+        verifiedAt: isInitialPaid ? now : null,
+        verifiedBy: isInitialPaid ? adminId : null,
+        verifiedByName: isInitialPaid ? adminName : null,
+        paidAt: isInitialPaid ? now : null,
+        paidBy: isInitialPaid ? adminId : null,
+        paidByName: isInitialPaid ? adminName : null,
+        statusHistory: [
+          {
+            action: 'CREATED',
+            previousStatus: null,
+            newStatus: canonicalPaymentStatus,
+            paymentMethod: canonicalMethod,
+            changedAt: now,
+            changedBy: adminId,
+            changedByName: adminName,
+            paidAtSnapshot: isInitialPaid ? now : null,
+          }
+        ],
         notes: trimmedReason,
         previousBalancePaise,
         closingBalancePaise: newBalancePaise
@@ -368,8 +385,9 @@ const updatePaymentStatus = async (req, res, next) => {
     }
 
     const adminUser = req.admin;
-    const adminName = adminUser?.name || 'System Admin';
+    const adminName = adminUser?.name || adminUser?.email || 'Super Admin';
     const oldStatus = transaction.paymentStatus || 'NOT_SET';
+    const idempotencyKey = req.headers['idempotency-key'] ? String(req.headers['idempotency-key']) : null;
 
     const validMethods = ['UPI', 'BANK_TRANSFER', 'CASH', 'OTHER'];
     const passedMethod = req.body.paymentMethod ? String(req.body.paymentMethod).toUpperCase() : '';
@@ -385,6 +403,35 @@ const updatePaymentStatus = async (req, res, next) => {
       transaction.paymentMethod = null;
     }
 
+    const existingManualPayment = await ManualPayment.findOne({
+      $or: [{ walletTransactionId: transaction._id }, { paymentId: transaction.referenceId }]
+    });
+
+    const isDuplicateIdempotency = Boolean(
+      idempotencyKey &&
+      existingManualPayment?.statusHistory?.some((entry) => entry.idempotencyKey === idempotencyKey)
+    );
+    const isNoOpStatusChange =
+      oldStatus === normStatus &&
+      (normStatus === 'UNPAID' || (existingManualPayment && existingManualPayment.paymentMethod === transaction.paymentMethod));
+
+    if (isDuplicateIdempotency || isNoOpStatusChange) {
+      return res.status(200).json({
+        success: true,
+        isDuplicate: true,
+        message: `Payment is already ${normStatus}.`,
+        data: {
+          transactionId: transaction._id,
+          paymentStatus: normStatus,
+          paidAt: existingManualPayment?.paidAt || null,
+          paidByName: existingManualPayment?.paidByName || null,
+          manualPayment: existingManualPayment,
+        }
+      });
+    }
+
+    const actionTimestamp = new Date();
+
     // 1. Update Transaction
     transaction.paymentStatus = normStatus;
     await transaction.save();
@@ -395,28 +442,68 @@ const updatePaymentStatus = async (req, res, next) => {
       { $set: { paymentStatus: normStatus, paymentMethod: transaction.paymentMethod } }
     );
 
-    // 3. Update ManualPayment record
+    // 3. Update ManualPayment record (preserving historical paidAt when marked UNPAID)
+    const setFields = {
+      paymentStatus: normStatus,
+      paymentMethod: transaction.paymentMethod,
+      status: normStatus === 'PAID' ? 'VERIFIED' : 'PENDING',
+      updatedBy: adminUser._id,
+      updatedByName: adminName,
+    };
+
+    if (normStatus === 'PAID') {
+      setFields.paidAt = actionTimestamp;
+      setFields.paidBy = adminUser._id;
+      setFields.paidByName = adminName;
+      setFields.verifiedAt = actionTimestamp;
+      setFields.verifiedBy = adminUser._id;
+      setFields.verifiedByName = adminName;
+    } else {
+      setFields.unpaidAt = actionTimestamp;
+      setFields.unpaidBy = adminUser._id;
+      setFields.unpaidByName = adminName;
+    }
+
+    const historyEntry = {
+      action: normStatus === 'PAID' ? 'MARKED_PAID' : 'MARKED_UNPAID',
+      previousStatus: oldStatus,
+      newStatus: normStatus,
+      paymentMethod: transaction.paymentMethod,
+      changedAt: actionTimestamp,
+      changedBy: adminUser._id,
+      changedByName: adminName,
+      paidAtSnapshot: normStatus === 'PAID' ? actionTimestamp : (existingManualPayment?.paidAt || null),
+      idempotencyKey,
+    };
+
     const manualPayment = await ManualPayment.findOneAndUpdate(
       { $or: [{ walletTransactionId: transaction._id }, { paymentId: transaction.referenceId }] },
       {
-        $set: {
-          paymentStatus: normStatus,
-          paymentMethod: transaction.paymentMethod,
-          status: normStatus === 'PAID' ? 'VERIFIED' : 'PENDING',
-          updatedBy: adminUser._id,
-          updatedByName: adminName
-        }
+        $set: setFields,
+        $push: { statusHistory: historyEntry }
       },
       { new: true }
-    );
+    )
+      .populate('retailerId', 'name retailerId phone accountType shopName')
+      .populate('createdBy', 'name email role')
+      .populate('paidBy', 'name email role')
+      .populate('unpaidBy', 'name email role')
+      .populate('walletTransactionId', 'referenceId status closingBalancePaise');
 
     // 4. Audit Log (Requirement 23)
     await logAudit(
       adminUser,
-      'PAYMENT_STATUS_CHANGED',
+      normStatus === 'PAID' ? 'PAYMENT_MARKED_PAID' : 'PAYMENT_MARKED_UNPAID',
       'MANUAL_PAYMENT',
-      { previousStatus: oldStatus },
-      { newStatus: normStatus, referenceId: transaction.referenceId, transactionId: transaction._id },
+      { previousStatus: oldStatus, previousPaidAt: existingManualPayment?.paidAt || null },
+      {
+        newStatus: normStatus,
+        paidAt: manualPayment?.paidAt || null,
+        paidByName: manualPayment?.paidByName || null,
+        changedAt: actionTimestamp,
+        referenceId: transaction.referenceId,
+        transactionId: transaction._id,
+      },
       req,
       transaction._id
     );
@@ -427,6 +514,8 @@ const updatePaymentStatus = async (req, res, next) => {
       data: {
         transactionId: transaction._id,
         paymentStatus: normStatus,
+        paidAt: manualPayment?.paidAt || null,
+        paidByName: manualPayment?.paidByName || null,
         manualPayment
       }
     });

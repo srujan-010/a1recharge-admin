@@ -96,6 +96,84 @@ const manualPaymentSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    paidAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    paidBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'AdminUser',
+      default: null,
+    },
+    paidByName: {
+      type: String,
+      default: null,
+    },
+    unpaidAt: {
+      type: Date,
+      default: null,
+    },
+    unpaidBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'AdminUser',
+      default: null,
+    },
+    unpaidByName: {
+      type: String,
+      default: null,
+    },
+    updatedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'AdminUser',
+      default: null,
+    },
+    updatedByName: {
+      type: String,
+      default: null,
+    },
+    statusHistory: [
+      {
+        action: {
+          type: String,
+          enum: ['CREATED', 'MARKED_PAID', 'MARKED_UNPAID'],
+          required: true,
+        },
+        previousStatus: {
+          type: String,
+          default: null,
+        },
+        newStatus: {
+          type: String,
+          required: true,
+        },
+        paymentMethod: {
+          type: String,
+          default: null,
+        },
+        changedAt: {
+          type: Date,
+          required: true,
+        },
+        changedBy: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'AdminUser',
+          default: null,
+        },
+        changedByName: {
+          type: String,
+          required: true,
+        },
+        paidAtSnapshot: {
+          type: Date,
+          default: null,
+        },
+        idempotencyKey: {
+          type: String,
+          default: null,
+        },
+      },
+    ],
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'AdminUser',

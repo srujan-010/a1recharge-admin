@@ -1,6 +1,38 @@
 "use client";
 
 import { useState } from "react";
+
+const IST_TIMEZONE = "Asia/Kolkata";
+
+function formatISTDate(value?: string | null): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: IST_TIMEZONE,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+function formatISTTime(value?: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: IST_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+}
+
+function formatISTDateTime(value?: string | null): string {
+  const d = formatISTDate(value);
+  const t = formatISTTime(value);
+  return t ? `${d}, ${t}` : d;
+}
 import {
   useManualPayments,
   useManualPaymentStats,
@@ -344,13 +376,13 @@ export default function ManualPaymentsPage() {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-50/70 dark:bg-slate-950 text-slate-500 uppercase font-bold text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-800">
-                    <th className="py-3 px-4">DATE</th>
+                    <th className="py-3 px-4">CREATED DATE & TIME</th>
                     <th className="py-3 px-4">RETAILER</th>
                     <th className="py-3 px-4">AMOUNT</th>
                     <th className="py-3 px-4">PAYMENT METHOD</th>
                     <th className="py-3 px-4">PAYMENT STATUS</th>
+                    <th className="py-3 px-4">PAID DATE & TIME</th>
                     <th className="py-3 px-4">WALLET STATUS</th>
-                    <th className="py-3 px-4">CREATED BY</th>
                     <th className="py-3 px-4 text-right">ACTIONS</th>
                   </tr>
                 </thead>
@@ -363,13 +395,13 @@ export default function ManualPaymentsPage() {
                     return (
                       <tr key={item._id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
                         
-                        {/* DATE */}
+                        {/* CREATED DATE & TIME */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           <div className="font-bold text-xs text-slate-900 dark:text-white">
-                            {format(new Date(item.paymentDate || item.createdAt), "dd MMM yyyy")}
+                            {formatISTDate(item.createdAt || item.paymentDate)}
                           </div>
                           <div className="text-[11px] text-slate-400 font-mono">
-                            {format(new Date(item.paymentDate || item.createdAt), "hh:mm a")}
+                            {formatISTTime(item.createdAt || item.paymentDate)}
                           </div>
                         </td>
 
@@ -416,6 +448,29 @@ export default function ManualPaymentsPage() {
                           )}
                         </td>
 
+                        {/* PAID DATE & TIME */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {pStatus === "PAID" ? (() => {
+                            const paidTimestamp = item.paidAt || item.verifiedAt || item.updatedAt;
+                            return paidTimestamp ? (
+                              <div>
+                                <div className="font-bold text-xs text-emerald-700 dark:text-emerald-400">
+                                  {formatISTDate(paidTimestamp)}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                                  {formatISTTime(paidTimestamp)}
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Confirmed</span>
+                            );
+                          })() : (
+                            <span className="text-xs font-medium text-amber-600 dark:text-amber-400 italic">
+                              Not Paid Yet
+                            </span>
+                          )}
+                        </td>
+
                         {/* WALLET STATUS PILL */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
                           {item.isReversed || wStatus === "REVERSED" ? (
@@ -427,11 +482,6 @@ export default function ManualPaymentsPage() {
                               CREDITED
                             </span>
                           )}
-                        </td>
-
-                        {/* CREATED BY */}
-                        <td className="py-3.5 px-4 text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {item.createdByName || "Super Admin"}
                         </td>
 
                         {/* ACTIONS BUTTONS MATCHING SCREENSHOT */}
@@ -656,13 +706,69 @@ export default function ManualPaymentsPage() {
                 <span className="font-medium">{selectedPayment.createdByName || "Super Admin"}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
-                <span className="text-slate-500">Created At</span>
-                <span className="font-mono text-slate-700 dark:text-slate-300">{format(new Date(selectedPayment.createdAt), "dd MMM yyyy, hh:mm a")}</span>
+                <span className="text-slate-500">Created Date & Time</span>
+                <span className="font-mono text-slate-700 dark:text-slate-300">{formatISTDateTime(selectedPayment.createdAt)}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                <span className="text-slate-500">Paid Date & Time</span>
+                {selectedPayment.paymentStatus === "PAID" ? (
+                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                    {formatISTDateTime(selectedPayment.paidAt || selectedPayment.verifiedAt || selectedPayment.updatedAt)}
+                  </span>
+                ) : (
+                  <span className="font-medium text-amber-600 dark:text-amber-400 italic">
+                    Not yet confirmed
+                  </span>
+                )}
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                <span className="text-slate-500">Marked Paid By</span>
+                <span className="font-medium text-slate-900 dark:text-white">
+                  {selectedPayment.paymentStatus === "PAID"
+                    ? (selectedPayment.paidByName || selectedPayment.paidBy?.name || selectedPayment.verifiedByName || "Super Admin")
+                    : "Not yet confirmed"}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800/60">
+                <span className="text-slate-500">Payment Reference</span>
+                <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
+                  {selectedPayment.utrNumber ||
+                    selectedPayment.referenceNumber ||
+                    selectedPayment.upiTransactionId ||
+                    selectedPayment.bankReference ||
+                    selectedPayment.receiptReference ||
+                    selectedPayment.paymentId ||
+                    "N/A"}
+                </span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-500">Updated At</span>
-                <span className="font-mono text-slate-700 dark:text-slate-300">{format(new Date(selectedPayment.updatedAt || selectedPayment.createdAt), "dd MMM yyyy, hh:mm a")}</span>
+                <span className="font-mono text-slate-700 dark:text-slate-300">{formatISTDateTime(selectedPayment.updatedAt || selectedPayment.createdAt)}</span>
               </div>
+
+              {selectedPayment.statusHistory && selectedPayment.statusHistory.length > 0 && (
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Payment Status Audit History
+                  </div>
+                  <div className="max-h-32 overflow-y-auto space-y-1.5 pr-1">
+                    {[...selectedPayment.statusHistory].reverse().map((entry, idx) => (
+                      <div
+                        key={entry._id || idx}
+                        className="flex items-center justify-between text-[11px] bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 rounded-md px-2.5 py-1.5"
+                      >
+                        <div>
+                          <span className={`font-bold ${entry.newStatus === "PAID" ? "text-emerald-600" : "text-amber-600"}`}>
+                            {entry.action === "MARKED_PAID" ? "Marked Paid" : entry.action === "MARKED_UNPAID" ? "Marked Unpaid" : `Created (${entry.newStatus})`}
+                          </span>
+                          <span className="text-slate-400"> by {entry.changedByName}</span>
+                        </div>
+                        <span className="font-mono text-slate-500">{formatISTDateTime(entry.changedAt)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

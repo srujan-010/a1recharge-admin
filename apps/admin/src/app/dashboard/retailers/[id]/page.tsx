@@ -713,6 +713,7 @@ export default function RetailerProfilePage({ params }: { params: Promise<{ id: 
                     <th className="py-2.5 px-3 text-right">Amount</th>
                     <th className="py-2.5 px-3">Method</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3">Paid Date & Time</th>
                     <th className="py-2.5 px-3 text-center">Wallet Credit</th>
                     <th className="py-2.5 px-3">Added By</th>
                   </tr>
@@ -736,6 +737,20 @@ export default function RetailerProfilePage({ params }: { params: Promise<{ id: 
                             {isPaid ? 'PAID' : 'UNPAID'}
                           </Badge>
                         </td>
+                        <td className="py-2.5 px-3 font-mono text-[11px]">
+                          {isPaid ? (
+                            (p.paidAt || p.verifiedAt) ? (
+                              <span className="text-emerald-700 dark:text-emerald-400">
+                                {new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(p.paidAt || p.verifiedAt!))},{' '}
+                                {new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(p.paidAt || p.verifiedAt!))}
+                              </span>
+                            ) : (
+                              <span className="text-emerald-600">Confirmed</span>
+                            )
+                          ) : (
+                            <span className="text-amber-600 dark:text-amber-400 italic font-sans">Not Paid Yet</span>
+                          )}
+                        </td>
                         <td className="py-2.5 px-3 text-center font-bold">
                           {isReversed ? (
                             <span className="text-rose-600 dark:text-rose-400">Reversed ⚠</span>
@@ -751,7 +766,7 @@ export default function RetailerProfilePage({ params }: { params: Promise<{ id: 
                   })}
                   {(!manualPaymentData?.payments || manualPaymentData.payments.length === 0) && (
                     <tr>
-                      <td colSpan={6} className="py-6 text-center text-slate-400">No manual payment history available</td>
+                      <td colSpan={7} className="py-6 text-center text-slate-400">No manual payment history available</td>
                     </tr>
                   )}
                 </tbody>

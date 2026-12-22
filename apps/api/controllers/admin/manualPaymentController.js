@@ -114,6 +114,8 @@ const getManualPayments = async (req, res, next) => {
     const payments = await ManualPayment.find(query)
       .populate('retailerId', 'name retailerId phone accountType shopName')
       .populate('createdBy', 'name email role')
+      .populate('paidBy', 'name email role')
+      .populate('unpaidBy', 'name email role')
       .populate('receivedBy', 'name email')
       .populate('verifiedBy', 'name email')
       .populate('walletCreditedBy', 'name email')
@@ -325,6 +327,7 @@ const getRetailerManualPayments = async (req, res, next) => {
 
     const payments = await ManualPayment.find({ retailerId: userId })
       .populate('createdBy', 'name')
+      .populate('paidBy', 'name')
       .populate('verifiedBy', 'name')
       .populate('receivedBy', 'name')
       .sort({ createdAt: -1 })
@@ -352,6 +355,8 @@ const getManualPaymentById = async (req, res, next) => {
     const payment = await ManualPayment.findById(req.params.id)
       .populate('retailerId', 'name retailerId phone accountType shopName city')
       .populate('createdBy', 'name email role')
+      .populate('paidBy', 'name email role')
+      .populate('unpaidBy', 'name email role')
       .populate('receivedBy', 'name email')
       .populate('verifiedBy', 'name email')
       .populate('walletCreditedBy', 'name email')
@@ -423,6 +428,7 @@ const createManualPayment = async (req, res, next) => {
       finalMethod = null;
     }
 
+    const now = new Date();
     const newPayment = await ManualPayment.create({
       paymentId,
       retailerId: retailer._id,
@@ -433,10 +439,25 @@ const createManualPayment = async (req, res, next) => {
       paymentMethod: finalMethod,
       paymentStatus: isPaidStatus ? 'PAID' : 'UNPAID',
       status,
-      paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
-      receivedAt: status === 'RECEIVED' ? new Date() : null,
+      paymentDate: paymentDate ? new Date(paymentDate) : now,
+      receivedAt: status === 'RECEIVED' ? now : null,
       receivedBy: status === 'RECEIVED' ? adminUser._id : null,
       receivedByName: status === 'RECEIVED' ? adminName : null,
+      paidAt: isPaidStatus ? now : null,
+      paidBy: isPaidStatus ? adminUser._id : null,
+      paidByName: isPaidStatus ? adminName : null,
+      statusHistory: [
+        {
+          action: 'CREATED',
+          previousStatus: null,
+          newStatus: isPaidStatus ? 'PAID' : 'UNPAID',
+          paymentMethod: finalMethod,
+          changedAt: now,
+          changedBy: adminUser._id,
+          changedByName: adminName,
+          paidAtSnapshot: isPaidStatus ? now : null,
+        }
+      ],
       createdBy: adminUser._id,
       createdByName: adminName,
       referenceNumber: referenceNumber || null,

@@ -7,7 +7,50 @@ const appSettingsSchema = new mongoose.Schema({
   supportEmail: { type: String, default: 'support@a1recharge.com' },
   
   maintenanceMode: { type: Boolean, default: false },
-  maintenanceMessage: { type: String, default: 'We are currently under maintenance. Please try again later.' },
+  maintenanceTitle: { type: String, default: "We're Under Maintenance!" },
+  maintenanceMessage: {
+    type: String,
+    default: 'A1Recharge is temporarily unavailable while we perform important system improvements. We will be back shortly.',
+  },
+  expectedRestorationMessage: { type: String, default: "We'll be back soon." },
+  maintenanceIllustration: { type: String, default: '' },
+  maintenanceUpdatedAt: { type: Date, default: null },
+  maintenanceUpdatedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'AdminUser',
+    default: null,
+  },
+  maintenanceUpdatedByName: { type: String, default: null },
+  maintenanceHistory: [
+    {
+      action: {
+        type: String,
+        enum: ['ENABLED', 'DISABLED', 'UPDATED'],
+        required: true,
+      },
+      previousConfig: {
+        maintenanceMode: Boolean,
+        maintenanceTitle: String,
+        maintenanceMessage: String,
+        expectedRestorationMessage: String,
+        maintenanceIllustration: String,
+      },
+      newConfig: {
+        maintenanceMode: Boolean,
+        maintenanceTitle: String,
+        maintenanceMessage: String,
+        expectedRestorationMessage: String,
+        maintenanceIllustration: String,
+      },
+      changedAt: { type: Date, required: true },
+      changedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'AdminUser',
+        default: null,
+      },
+      changedByName: { type: String, required: true },
+    },
+  ],
   
   minimumRecharge: { type: Number, default: 10 },
   maximumRecharge: { type: Number, default: 10000 },

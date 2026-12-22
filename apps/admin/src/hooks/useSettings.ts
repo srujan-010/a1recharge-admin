@@ -7,6 +7,28 @@ export interface AppBanner {
   isActive: boolean;
 }
 
+export interface MaintenanceHistoryEntry {
+  _id?: string;
+  action: 'ENABLED' | 'DISABLED' | 'UPDATED';
+  previousConfig?: {
+    maintenanceMode?: boolean;
+    maintenanceTitle?: string;
+    maintenanceMessage?: string;
+    expectedRestorationMessage?: string;
+    maintenanceIllustration?: string;
+  };
+  newConfig?: {
+    maintenanceMode?: boolean;
+    maintenanceTitle?: string;
+    maintenanceMessage?: string;
+    expectedRestorationMessage?: string;
+    maintenanceIllustration?: string;
+  };
+  changedAt: string;
+  changedBy?: string | null;
+  changedByName: string;
+}
+
 export interface AppSettings {
   _id: string;
   appName: string;
@@ -14,7 +36,16 @@ export interface AppSettings {
   whatsappNumber: string;
   supportEmail: string;
   maintenanceMode: boolean;
+  maintenanceTitle?: string;
   maintenanceMessage: string;
+  expectedRestorationMessage?: string;
+  maintenanceIllustration?: string;
+  maintenanceUpdatedAt?: string | null;
+  maintenanceUpdatedBy?: { _id: string; name: string; email?: string; role?: string } | null;
+  maintenanceUpdatedByName?: string | null;
+  maintenanceHistory?: MaintenanceHistoryEntry[];
+  updatedAt?: string;
+  updatedBy?: { _id: string; name: string; email?: string; role?: string } | null;
   minimumRecharge: number;
   maximumRecharge: number;
   banners?: AppBanner[];

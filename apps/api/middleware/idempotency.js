@@ -33,9 +33,9 @@ const idempotency = (req, res, next) => {
   // Intercept res.json to cache the response before sending it
   const originalJson = res.json;
   res.json = function (body) {
-    console.log(`[Idempotency] Intercepting res.json. Body:`, JSON.stringify(body));
     if (res.statusCode >= 200 && res.statusCode < 400) {
-      idempotencyCache.set(cacheKey, { statusCode: res.statusCode, body });
+      const safeBody = body !== undefined ? JSON.parse(JSON.stringify(body)) : body;
+      idempotencyCache.set(cacheKey, { statusCode: res.statusCode, body: safeBody });
     }
     // Call the original res.json
     return originalJson.call(this, body);

@@ -11,6 +11,10 @@ const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const { errorHandler } = require('./middleware/errorHandler');
 const { corsOptions } = require('./config/cors');
+const { maintenanceMiddleware } = require('./middleware/maintenanceMiddleware');
+const { getPublicRemoteConfig } = require('./controllers/admin/settingsController');
+const realtimeService = require('./services/realtime.service');
+const { getMaintenanceState } = require('./services/maintenance.service');
 
 const { initFirebaseAdmin } = require('./config/firebase');
 
@@ -43,6 +47,13 @@ app.options('/{*splat}', cors(corsOptions));
 app.use(express.json());
 // app.use(helmet());
 app.use(morgan('dev'));
+
+// Public Remote Config endpoints (always accessible even in maintenance mode)
+app.get('/api/remote-config', getPublicRemoteConfig);
+app.get('/api/config/remote', getPublicRemoteConfig);
+
+// Enforce System Maintenance Mode on retailer-facing API routes
+app.use('/api', maintenanceMiddleware);
 
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));
@@ -119,11 +130,18 @@ const io = new Server(server, {
     credentials: true
   }
 });
+realtimeService.setIo(io);
 
-io.on('connection', (socket) => {
-  console.log(`[Socket] Admin connected: ${socket.id}`);
+io.on('connection', async (socket) => {
+  console.log(`[Socket] Client connected: ${socket.id}`);
+  try {
+    const state = await getMaintenanceState();
+    socket.emit('maintenance:status', state);
+  } catch (err) {
+    // Ignore initial state emit errors
+  }
   socket.on('disconnect', () => {
-    console.log(`[Socket] Admin disconnected: ${socket.id}`);
+    console.log(`[Socket] Client disconnected: ${socket.id}`);
   });
 });
 

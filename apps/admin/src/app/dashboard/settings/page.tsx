@@ -2,12 +2,39 @@
 
 import { useEffect, useState } from "react";
 import { useSettings, useUpdateSettings, AppSettings } from "@/hooks/useSettings";
-import { Save, Loader2, Settings2, Smartphone, ShieldAlert, Zap, Phone, CheckCircle, Image as ImageIcon, Plus, Trash2 } from "lucide-react";
+import { Save, Loader2, Settings2, Smartphone, ShieldAlert, Zap, Phone, CheckCircle, Image as ImageIcon, Plus, Trash2, Clock, UserCheck, History } from "lucide-react";
 
 // UI Components
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+function formatISTDateTime(value?: string | null): string {
+  if (!value) return "Never updated";
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return "Never updated";
+  const d = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  const t = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+  return `${d}, ${t}`;
+}
 
 export default function SettingsPage() {
   const { data: initialSettings, isLoading } = useSettings();
@@ -15,20 +42,48 @@ export default function SettingsPage() {
 
   const [settings, setSettings] = useState<Partial<AppSettings>>({});
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [pendingActionMode, setPendingActionMode] = useState<'enable' | 'disable' | null>(null);
 
   useEffect(() => {
     if (initialSettings) {
-      setSettings(initialSettings);
+      setSettings({
+        ...initialSettings,
+        maintenanceTitle: initialSettings.maintenanceTitle || "We're Under Maintenance!",
+        maintenanceMessage:
+          initialSettings.maintenanceMessage ||
+          "A1Recharge is temporarily unavailable while we perform important system improvements. We will be back shortly.",
+        expectedRestorationMessage:
+          initialSettings.expectedRestorationMessage !== undefined
+            ? initialSettings.expectedRestorationMessage
+            : "We'll be back soon.",
+        maintenanceIllustration: initialSettings.maintenanceIllustration || "",
+      });
     }
   }, [initialSettings]);
 
-  const handleSave = () => {
+  const executeSave = () => {
     updateSettings(settings, {
       onSuccess: () => {
+        setConfirmDialogOpen(false);
+        setPendingActionMode(null);
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
       }
     });
+  };
+
+  const handleSave = () => {
+    const prevMode = Boolean(initialSettings?.maintenanceMode);
+    const nextMode = Boolean(settings.maintenanceMode);
+
+    if (prevMode !== nextMode) {
+      setPendingActionMode(nextMode ? 'enable' : 'disable');
+      setConfirmDialogOpen(true);
+      return;
+    }
+
+    executeSave();
   };
 
   const updateField = (field: string, value: any) => {
@@ -101,22 +156,41 @@ export default function SettingsPage() {
             ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/30' 
             : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
         }`}>
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div className="flex gap-4">
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${settings.maintenanceMode ? 'bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
                 <ShieldAlert className="w-6 h-6" />
               </div>
               <div>
-                <h2 className={`text-xl font-bold ${settings.maintenanceMode ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>
-                  System Maintenance Mode
-                </h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className={`text-xl font-bold ${settings.maintenanceMode ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-white'}`}>
+                    System Maintenance Mode
+                  </h2>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider border ${
+                    settings.maintenanceMode
+                      ? 'bg-red-100 text-red-700 border-red-300 dark:bg-red-950 dark:text-red-300 dark:border-red-800'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800'
+                  }`}>
+                    {settings.maintenanceMode ? 'ON — ACTIVE' : 'OFF — LIVE'}
+                  </span>
+                </div>
                 <p className="text-muted-foreground text-sm mt-1 max-w-2xl font-medium">
-                  Enabling this will instantly block all retailers from using the app. They will see the custom message below and cannot log in or make transactions until you disable it.
+                  Enabling this immediately blocks all retailer logins, active sessions, mobile/DTH recharges, and wallet transactions while keeping Super Admin access uninterrupted.
                 </p>
+                <div className="flex flex-wrap items-center gap-4 mt-2.5 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    Last updated: <strong className="text-slate-700 dark:text-slate-200">{formatISTDateTime(initialSettings?.maintenanceUpdatedAt || initialSettings?.updatedAt)}</strong>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5" />
+                    Changed by: <strong className="text-slate-700 dark:text-slate-200">{initialSettings?.maintenanceUpdatedByName || initialSettings?.maintenanceUpdatedBy?.name || initialSettings?.updatedBy?.name || 'Super Admin'}</strong>
+                  </span>
+                </div>
               </div>
             </div>
             
-            <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-2">
+            <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
               <input 
                 type="checkbox" 
                 className="sr-only peer"
@@ -127,15 +201,88 @@ export default function SettingsPage() {
             </label>
           </div>
 
-          {settings.maintenanceMode && (
-            <div className="mt-6 animate-in slide-in-from-top-2">
-              <label className="text-xs font-bold text-red-600 dark:text-red-400 uppercase tracking-wider mb-2 block">Maintenance Message for Users</label>
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4 pt-5 border-t border-slate-200/70 dark:border-slate-800/70">
+            <div>
+              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
+                Maintenance Title
+              </label>
+              <Input
+                type="text"
+                placeholder="We're Under Maintenance!"
+                value={settings.maintenanceTitle || ''}
+                onChange={(e) => updateField('maintenanceTitle', e.target.value)}
+                className="bg-white dark:bg-slate-950"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
+                Expected Restoration Message (Optional)
+              </label>
+              <Input
+                type="text"
+                placeholder="We'll be back soon."
+                value={settings.expectedRestorationMessage || ''}
+                onChange={(e) => updateField('expectedRestorationMessage', e.target.value)}
+                className="bg-white dark:bg-slate-950"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
+                Maintenance Description
+              </label>
               <textarea
                 rows={2}
-                className="w-full bg-white dark:bg-slate-950 border border-red-200 dark:border-red-900/50 rounded-xl px-4 py-3 text-red-700 dark:text-red-300 focus:outline-none focus:ring-2 focus:ring-red-500 shadow-inner"
-                value={settings.maintenanceMessage}
+                placeholder="A1Recharge is temporarily unavailable while we perform important system improvements. We will be back shortly."
+                className="w-full bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-primary"
+                value={settings.maintenanceMessage || ''}
                 onChange={(e) => updateField('maintenanceMessage', e.target.value)}
               />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5 block">
+                Maintenance Illustration URL (Optional)
+              </label>
+              <Input
+                type="text"
+                placeholder="https://example.com/maintenance-illustration.png"
+                value={settings.maintenanceIllustration || ''}
+                onChange={(e) => updateField('maintenanceIllustration', e.target.value)}
+                className="bg-white dark:bg-slate-950"
+              />
+            </div>
+          </div>
+
+          {initialSettings?.maintenanceHistory && initialSettings.maintenanceHistory.length > 0 && (
+            <div className="mt-5 pt-4 border-t border-slate-200/70 dark:border-slate-800/70 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <History className="w-3.5 h-3.5" />
+                Recent Maintenance Audit History
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                {[...initialSettings.maintenanceHistory].reverse().slice(0, 6).map((entry, idx) => (
+                  <div
+                    key={entry._id || idx}
+                    className="flex items-center justify-between text-xs bg-white/80 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 rounded-lg px-3 py-2"
+                  >
+                    <div>
+                      <span className={`font-bold ${
+                        entry.action === 'ENABLED'
+                          ? 'text-red-600 dark:text-red-400'
+                          : entry.action === 'DISABLED'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-blue-600 dark:text-blue-400'
+                      }`}>
+                        {entry.action}
+                      </span>
+                      <span className="text-slate-500 dark:text-slate-400"> by {entry.changedByName}</span>
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-500">{formatISTDateTime(entry.changedAt)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -327,6 +474,41 @@ export default function SettingsPage() {
         </div>
 
       </div>
+
+      <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+        <DialogContent className="max-w-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl p-6">
+          <DialogHeader>
+            <DialogTitle className={`text-base font-bold ${pendingActionMode === 'enable' ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+              {pendingActionMode === 'enable' ? 'Enable System Maintenance Mode?' : 'Disable System Maintenance Mode?'}
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-600 dark:text-slate-300 pt-1">
+              {pendingActionMode === 'enable'
+                ? 'Are you sure you want to enable maintenance mode? All retailers will temporarily lose access to A1Recharge.'
+                : 'Are you sure you want to disable maintenance mode? All retailers will immediately regain access to A1Recharge.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="pt-3 gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setConfirmDialogOpen(false);
+                setPendingActionMode(null);
+              }}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={executeSave}
+              disabled={isPending}
+              className={pendingActionMode === 'enable' ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}
+            >
+              {isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              {pendingActionMode === 'enable' ? 'Yes, Enable Maintenance' : 'Yes, Disable Maintenance'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
