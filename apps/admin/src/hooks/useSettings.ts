@@ -71,6 +71,8 @@ export function useSettings() {
       const { data } = await api.get<{ success: boolean; data: AppSettings }>('/admin/settings');
       return data.data;
     },
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -79,12 +81,25 @@ export function useUpdateSettings() {
   return useMutation({
     mutationFn: async (payload: Partial<AppSettings>) => {
       const idempotencyKey = `update_settings_${Date.now()}`;
-      const { data } = await api.put(
+      const { data } = await api.put<{ success: boolean; message?: string; data: AppSettings }>(
         '/admin/settings',
         payload,
         { headers: { 'Idempotency-Key': idempotencyKey } }
       );
-      return data;
+
+      if (!data?.success || !data?.data || typeof data.data.maintenanceMode !== 'boolean') {
+        throw new Error(data?.message || 'Backend did not confirm the configuration update.');
+      }
+
+      // Re-fetch authoritative saved configuration from backend
+      const freshRes = await api.get<{ success: boolean; data: AppSettings }>('/admin/settings');
+      const confirmedSettings = freshRes.data?.data || data.data;
+      queryClient.setQueryData(['app-settings'], confirmedSettings);
+
+      return {
+        putResponse: data,
+        confirmedSettings,
+      };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['app-settings'] });

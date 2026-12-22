@@ -4,6 +4,7 @@ const BYPASSED_EXACT_PATHS = new Set([
   '/remote-config',
   '/config/remote',
   '/app-config',
+  '/system/config',
   '/health',
   '/provider/a1topup/callback',
   '/provider/a1topup/health',

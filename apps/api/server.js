@@ -51,6 +51,7 @@ app.use(morgan('dev'));
 // Public Remote Config endpoints (always accessible even in maintenance mode)
 app.get('/api/remote-config', getPublicRemoteConfig);
 app.get('/api/config/remote', getPublicRemoteConfig);
+app.get('/api/system/config', getPublicRemoteConfig);
 
 // Enforce System Maintenance Mode on retailer-facing API routes
 app.use('/api', maintenanceMiddleware);

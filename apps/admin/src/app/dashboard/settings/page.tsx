@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useSettings, useUpdateSettings, AppSettings } from "@/hooks/useSettings";
 import { Save, Loader2, Settings2, Smartphone, ShieldAlert, Zap, Phone, CheckCircle, Image as ImageIcon, Plus, Trash2, Clock, UserCheck, History } from "lucide-react";
 
@@ -42,34 +43,59 @@ export default function SettingsPage() {
 
   const [settings, setSettings] = useState<Partial<AppSettings>>({});
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingActionMode, setPendingActionMode] = useState<'enable' | 'disable' | null>(null);
 
+  const normalizeSettings = (raw: AppSettings): Partial<AppSettings> => ({
+    ...raw,
+    maintenanceTitle: raw.maintenanceTitle || "We're Under Maintenance!",
+    maintenanceMessage:
+      raw.maintenanceMessage ||
+      "A1Recharge is temporarily unavailable while we perform important system improvements. We will be back shortly.",
+    expectedRestorationMessage:
+      raw.expectedRestorationMessage !== undefined
+        ? raw.expectedRestorationMessage
+        : "We'll be back soon.",
+    maintenanceIllustration: raw.maintenanceIllustration || "",
+  });
+
   useEffect(() => {
     if (initialSettings) {
-      setSettings({
-        ...initialSettings,
-        maintenanceTitle: initialSettings.maintenanceTitle || "We're Under Maintenance!",
-        maintenanceMessage:
-          initialSettings.maintenanceMessage ||
-          "A1Recharge is temporarily unavailable while we perform important system improvements. We will be back shortly.",
-        expectedRestorationMessage:
-          initialSettings.expectedRestorationMessage !== undefined
-            ? initialSettings.expectedRestorationMessage
-            : "We'll be back soon.",
-        maintenanceIllustration: initialSettings.maintenanceIllustration || "",
-      });
+      setSettings(normalizeSettings(initialSettings));
     }
   }, [initialSettings]);
 
   const executeSave = () => {
+    setSaveError(null);
     updateSettings(settings, {
-      onSuccess: () => {
+      onSuccess: (result) => {
+        const confirmed = result?.confirmedSettings;
+        if (confirmed) {
+          setSettings(normalizeSettings(confirmed));
+          toast.success(
+            confirmed.maintenanceMode
+              ? "Maintenance Mode is now ON (verified from backend)."
+              : "Maintenance Mode is now OFF (verified from backend)."
+          );
+        } else {
+          toast.success("Configurations saved and verified.");
+        }
         setConfirmDialogOpen(false);
         setPendingActionMode(null);
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
-      }
+      },
+      onError: (err: any) => {
+        const msg = err?.response?.data?.message || err?.message || "Failed to save configuration.";
+        setSaveError(msg);
+        if (initialSettings) {
+          setSettings(normalizeSettings(initialSettings));
+        }
+        setConfirmDialogOpen(false);
+        setPendingActionMode(null);
+        toast.error(msg);
+      },
     });
   };
 
@@ -147,6 +173,12 @@ export default function SettingsPage() {
           {saveSuccess ? "Saved Successfully" : "Save Configurations"}
         </Button>
       </div>
+
+      {saveError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-sm text-red-700 dark:text-red-300 font-medium">
+          Failed to save configuration: {saveError}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         

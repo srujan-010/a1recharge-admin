@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const AppSettings = require('../../models/AppSettings');
 const { logAudit } = require('../../utils/auditHelper');
 const {
@@ -54,6 +55,7 @@ const getPublicRemoteConfig = async (req, res, next) => {
             ? settings.expectedRestorationMessage
             : DEFAULT_MAINTENANCE_STATE.expectedRestorationMessage,
         maintenanceIllustration: settings.maintenanceIllustration || '',
+        maintenanceImageUrl: settings.maintenanceIllustration || '',
         updatedAt: settings.maintenanceUpdatedAt || settings.updatedAt || new Date(),
         appName: settings.appName || 'A1 Recharge',
         supportNumber: settings.supportNumber,
@@ -171,6 +173,28 @@ const updateSettings = async (req, res, next) => {
       .populate('updatedBy', 'name email role')
       .populate('maintenanceUpdatedBy', 'name email role')
       .lean();
+
+    // Keep the retailer backend's shared `systemconfigs` collection in sync
+    if (mongoose.connection?.db) {
+      await mongoose.connection.db.collection('systemconfigs').updateOne(
+        { key: 'global' },
+        {
+          $set: {
+            maintenanceMode: Boolean(settings.maintenanceMode),
+            maintenanceTitle: settings.maintenanceTitle || DEFAULT_MAINTENANCE_STATE.maintenanceTitle,
+            maintenanceMessage: settings.maintenanceMessage || DEFAULT_MAINTENANCE_STATE.maintenanceMessage,
+            expectedRestorationMessage:
+              settings.expectedRestorationMessage !== undefined && settings.expectedRestorationMessage !== null
+                ? String(settings.expectedRestorationMessage)
+                : DEFAULT_MAINTENANCE_STATE.expectedRestorationMessage,
+            maintenanceImageUrl: settings.maintenanceIllustration || '',
+            updatedAt: now,
+          },
+          $setOnInsert: { key: 'global', createdAt: now },
+        },
+        { upsert: true }
+      );
+    }
 
     // Immediately update in-memory cache and broadcast via Socket.IO & Firebase
     await broadcastMaintenanceUpdate(settings);
