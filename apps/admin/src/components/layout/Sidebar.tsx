@@ -25,7 +25,8 @@ import {
   MessageSquare,
   Cpu,
   Award,
-  CreditCard
+  CreditCard,
+  Megaphone
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
@@ -84,6 +85,7 @@ const navSections: NavSection[] = [
     title: 'COMMUNICATION SERVICES',
     allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'],
     items: [
+      { name: 'Announcements & Alerts', href: '/dashboard/announcements', icon: Megaphone, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'] },
       { name: 'Fast2SMS', href: '/dashboard/fast2sms', icon: MessageSquare, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },
       { name: 'Internal Notifications', href: '/dashboard/internal-notifications', icon: Bell, allowedRoles: ['SUPER_ADMIN', 'ADMIN', 'SUPPORT'] },
       { name: 'Firebase Push', href: '/dashboard/firebase-push', icon: Smartphone, allowedRoles: ['SUPER_ADMIN', 'ADMIN'] },

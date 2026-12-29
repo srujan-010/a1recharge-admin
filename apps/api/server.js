@@ -70,6 +70,7 @@ app.use('/api/kyc', require('./routes/kycRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
 app.use('/api/master', require('./routes/masterData.routes'));
 app.use('/api/commission', require('./routes/commissionRoutes'));
+app.use('/api/announcements', require('./routes/announcementRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 
 // Serve uploaded KYC documents statically (protected by token in production

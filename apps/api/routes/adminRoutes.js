@@ -259,4 +259,7 @@ router.post('/provider-automations/check-balance-now', protectAdmin, authorize('
 router.get('/provider-automations/logs', protectAdmin, authorize('SUPER_ADMIN', 'ADMIN', 'FINANCE', 'SUPPORT'), getProviderAutomationLogs);
 router.post('/provider-automations/test', protectAdmin, authorize('SUPER_ADMIN', 'ADMIN'), sendProviderAutomationTestAlert);
 
+// Announcement Management Routes
+router.use('/announcements', protectAdmin, require('./announcementAdminRoutes'));
+
 module.exports = router;
