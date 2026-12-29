@@ -70,6 +70,17 @@ const DEFAULT_OPERATORS = [
   "Sun Direct",
 ];
 
+const OPERATOR_LOGO_MAP: Record<string, string> = {
+  Jio: "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795887697/jiologo_zjyrmz.jpg",
+  Airtel: "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795887698/airtellogo_zkdtst.jpg",
+  Vi: "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795887697/vilogo_xljxmw.jpg",
+  BSNL: "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795888563/bsnllogo_bsyasg.jpg",
+  "Tata Play": "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795892080/Tata_Sky_Satellite_Logo_rap0sk.png",
+  "Dish TV": "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795887697/dishtvlogojpg_knnvbu.jpg",
+  "Sun Direct": "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795887697/sundirectlogo_pprjm3.jpg",
+  "Videocon D2H": "https://res.cloudinary.com/dixbhnqnf/image/upload/v1795887697/videoconlogojpg_c0yjws.jpg",
+};
+
 const RETAILER_GROUPS = ["PERSONAL", "BUSINESS", "RETAILER", "DISTRIBUTOR"];
 
 const ACTION_DESTINATIONS = [
@@ -168,6 +179,8 @@ export default function AnnouncementsPage() {
   const [viewingItem, setViewingItem] = useState<AnnouncementItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<AnnouncementItem | null>(null);
   const [retailerSearch, setRetailerSearch] = useState("");
+  const [mobileTab, setMobileTab] = useState<"form" | "preview">("form");
+  const [formError, setFormError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(getInitialFormState);
 
   const { data: response, isLoading } = useAnnouncements({
@@ -197,11 +210,15 @@ export default function AnnouncementsPage() {
   const openCreateModal = () => {
     setEditingItem(null);
     setForm(getInitialFormState());
+    setFormError(null);
+    setMobileTab("form");
     setIsFormOpen(true);
   };
 
   const openEditModal = (item: AnnouncementItem) => {
     setEditingItem(item);
+    setFormError(null);
+    setMobileTab("form");
     const isKnownCat = DEFAULT_CATEGORIES.includes(item.category);
     const isKnownOp = DEFAULT_OPERATORS.includes(item.operator);
     setForm({
@@ -229,6 +246,20 @@ export default function AnnouncementsPage() {
   };
 
   const handleSubmitForm = () => {
+    setFormError(null);
+    if (!form.title.trim()) {
+      setFormError("Announcement Title is required.");
+      return;
+    }
+    if (!form.message.trim()) {
+      setFormError("Announcement Description is required.");
+      return;
+    }
+    if (form.startAt && form.expiresAt && new Date(form.expiresAt) <= new Date(form.startAt)) {
+      setFormError("Expiry Date & Time must be later than Start Date & Time.");
+      return;
+    }
+
     const payload: any = {
       title: form.title,
       message: form.message,
@@ -587,46 +618,85 @@ export default function AnnouncementsPage() {
 
       {/* 4. Create / Edit Modal with Live Mobile Preview */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold">
+        <DialogContent className="w-[95vw] max-w-[950px] sm:max-w-[950px] max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-0 overflow-hidden shadow-2xl">
+          <DialogHeader className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
+            <DialogTitle className="text-lg font-bold text-slate-900 dark:text-white">
               {editingItem ? "Edit Announcement" : "Create Announcement"}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
               Configure the announcement details and preview how it appears inside the Flutter Retailer App.
             </DialogDescription>
+            {/* Mobile Tab Switcher */}
+            <div className="flex lg:hidden gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setMobileTab("form")}
+                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  mobileTab === "form"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                }`}
+              >
+                Announcement Form
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileTab("preview")}
+                className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  mobileTab === "preview"
+                    ? "bg-blue-600 text-white border-blue-600"
+                    : "bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                }`}
+              >
+                Live Preview
+              </button>
+            </div>
           </DialogHeader>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 py-2">
-            {/* Left: Form */}
-            <div className="lg:col-span-7 space-y-4 text-xs">
+          <div className="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* Left Column (~60%): Scrollable Announcement Form */}
+            <div className={`lg:col-span-7 overflow-y-auto overflow-x-hidden p-6 space-y-4 text-xs ${mobileTab === "preview" ? "hidden lg:block" : "block"}`}>
+              {formError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
+                  {formError}
+                </div>
+              )}
+
+              {/* Row 1: Announcement Title (full width) */}
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Announcement Title *</label>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  Announcement Title <span className="text-red-500">*</span>
+                </label>
                 <Input
-                  placeholder="e.g. Jio Recharge Update"
+                  placeholder="e.g. Jio Recharge Plan Update"
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  className="h-10 text-xs"
                 />
               </div>
 
+              {/* Row 2: Announcement Description (full width) */}
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Announcement Description *</label>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">
+                  Announcement Description <span className="text-red-500">*</span>
+                </label>
                 <textarea
                   rows={3}
-                  placeholder="e.g. Jio ₹299 and ₹319 recharge plans are currently unavailable. Please choose another available plan."
+                  placeholder="e.g. Important Notice: Jio ₹299 and ₹319 recharge plans are currently unavailable..."
                   value={form.message}
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
-                  className="w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Row 3: Notification Category & Target Operator */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Notification Category</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Notification Category</label>
                   <select
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
-                    className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
                   >
                     {DEFAULT_CATEGORIES.map((c) => (
                       <option key={c} value={c}>{c}</option>
@@ -638,17 +708,25 @@ export default function AnnouncementsPage() {
                       placeholder="Enter custom category"
                       value={form.customCategory}
                       onChange={(e) => setForm({ ...form, customCategory: e.target.value })}
-                      className="mt-1.5 h-8 text-xs"
+                      className="mt-2 h-9 text-xs"
                     />
                   )}
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Target Operator</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Target Operator</label>
                   <select
                     value={form.operator}
-                    onChange={(e) => setForm({ ...form, operator: e.target.value })}
-                    className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
+                    onChange={(e) => {
+                      const nextOp = e.target.value;
+                      const mappedLogo = OPERATOR_LOGO_MAP[nextOp] || "";
+                      setForm({
+                        ...form,
+                        operator: nextOp,
+                        imageUrl: mappedLogo || (nextOp === "All Operators" ? "" : form.imageUrl),
+                      });
+                    }}
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
                   >
                     {DEFAULT_OPERATORS.map((op) => (
                       <option key={op} value={op}>{op}</option>
@@ -660,19 +738,20 @@ export default function AnnouncementsPage() {
                       placeholder="Enter custom operator"
                       value={form.customOperator}
                       onChange={(e) => setForm({ ...form, customOperator: e.target.value })}
-                      className="mt-1.5 h-8 text-xs"
+                      className="mt-2 h-9 text-xs"
                     />
                   )}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Row 4: Priority, Display Frequency, Publish Status */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Priority</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Priority</label>
                   <select
                     value={form.priority}
                     onChange={(e) => setForm({ ...form, priority: e.target.value as AnnouncementPriority })}
-                    className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
                   >
                     <option value="LOW">Low</option>
                     <option value="MEDIUM">Medium</option>
@@ -682,11 +761,11 @@ export default function AnnouncementsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Display Frequency</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Display Frequency</label>
                   <select
                     value={form.displayFrequency}
                     onChange={(e) => setForm({ ...form, displayFrequency: e.target.value as AnnouncementFrequency })}
-                    className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
                   >
                     <option value="ONCE_PER_SESSION">Once per session</option>
                     <option value="ONCE_PER_DAY">Once per day</option>
@@ -696,11 +775,11 @@ export default function AnnouncementsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Publish Status</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Publish Status</label>
                   <select
                     value={form.status}
                     onChange={(e) => setForm({ ...form, status: e.target.value as AnnouncementStatus })}
-                    className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
                   >
                     <option value="ACTIVE">Active (Publish / Schedule)</option>
                     <option value="DRAFT">Draft</option>
@@ -709,33 +788,35 @@ export default function AnnouncementsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Row 5: Start Date & Time, Expiry Date & Time */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Start Date & Time</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Start Date and Time</label>
                   <Input
                     type="datetime-local"
                     value={form.startAt}
                     onChange={(e) => setForm({ ...form, startAt: e.target.value })}
-                    className="h-9 text-xs"
+                    className="h-10 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Expiry Date & Time (Optional)</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Expiry Date and Time (Optional)</label>
                   <Input
                     type="datetime-local"
                     value={form.expiresAt}
                     onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
-                    className="h-9 text-xs"
+                    className="h-10 text-xs"
                   />
                 </div>
               </div>
 
+              {/* Row 6: Target Audience (full width) */}
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Target Audience</label>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Target Audience</label>
                 <select
                   value={form.targetAudience}
                   onChange={(e) => setForm({ ...form, targetAudience: e.target.value as AnnouncementAudience })}
-                  className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
+                  className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
                 >
                   <option value="ALL_RETAILERS">All Retailers</option>
                   <option value="SELECTED_RETAILERS">Selected Retailers</option>
@@ -743,7 +824,7 @@ export default function AnnouncementsPage() {
                 </select>
 
                 {form.targetAudience === "SELECTED_GROUPS" && (
-                  <div className="flex flex-wrap gap-2 mt-2">
+                  <div className="flex flex-wrap gap-2 mt-2.5">
                     {RETAILER_GROUPS.map((grp) => {
                       const checked = form.targetGroups.includes(grp);
                       return (
@@ -758,7 +839,7 @@ export default function AnnouncementsPage() {
                                 : [...form.targetGroups, grp],
                             })
                           }
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold border ${
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
                             checked
                               ? "bg-blue-600 text-white border-blue-600"
                               : "bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
@@ -772,14 +853,14 @@ export default function AnnouncementsPage() {
                 )}
 
                 {form.targetAudience === "SELECTED_RETAILERS" && (
-                  <div className="mt-2 border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 space-y-2">
+                  <div className="mt-2.5 border border-slate-200 dark:border-slate-800 rounded-lg p-3 space-y-2">
                     <Input
                       placeholder="Search retailers by name or phone..."
                       value={retailerSearch}
                       onChange={(e) => setRetailerSearch(e.target.value)}
-                      className="h-8 text-xs"
+                      className="h-9 text-xs"
                     />
-                    <div className="max-h-28 overflow-y-auto space-y-1">
+                    <div className="max-h-32 overflow-y-auto space-y-1.5">
                       {(retailersRes?.data || []).map((r: any) => {
                         const selected = form.targetRetailers.includes(r._id);
                         return (
@@ -806,31 +887,32 @@ export default function AnnouncementsPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Row 7: Operator Logo URL, Action Button Text, Action Destination */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Operator Logo URL (Optional)</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Operator Logo URL</label>
                   <Input
-                    placeholder="https://.../jio-logo.png"
+                    placeholder="https://.../jiologo.jpg"
                     value={form.imageUrl}
                     onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                    className="h-9 text-xs"
+                    className="h-10 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Action Button Text (Optional)</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Action Button Text</label>
                   <Input
-                    placeholder="e.g. View Plans"
+                    placeholder="e.g. Got it"
                     value={form.actionLabel}
                     onChange={(e) => setForm({ ...form, actionLabel: e.target.value })}
-                    className="h-9 text-xs"
+                    className="h-10 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Action Destination (Optional)</label>
+                  <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1.5">Action Destination</label>
                   <select
                     value={form.actionDestination}
                     onChange={(e) => setForm({ ...form, actionDestination: e.target.value })}
-                    className="w-full h-9 px-2.5 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-xs"
                   >
                     {ACTION_DESTINATIONS.map((dest) => (
                       <option key={dest.value} value={dest.value}>{dest.label}</option>
@@ -839,32 +921,35 @@ export default function AnnouncementsPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-4 pt-1">
+              {/* Row 8: Mandatory Announcement & Emergency Blocking Notice */}
+              <div className="flex flex-wrap gap-6 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={form.isMandatory}
                     onChange={(e) => setForm({ ...form, isMandatory: e.target.checked })}
+                    className="w-4 h-4 rounded border-slate-300 text-blue-600"
                   />
-                  <span className="font-semibold text-slate-700 dark:text-slate-300">Mandatory (Require Acknowledgement)</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">Mandatory Announcement</span>
                 </label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={form.isBlockingEmergency}
                     onChange={(e) => setForm({ ...form, isBlockingEmergency: e.target.checked })}
+                    className="w-4 h-4 rounded border-slate-300 text-rose-600"
                   />
                   <span className="font-semibold text-rose-600 dark:text-rose-400">Emergency Blocking Notice</span>
                 </label>
               </div>
             </div>
 
-            {/* Right: Live Mobile Preview */}
-            <div className="lg:col-span-5 flex flex-col items-center justify-center bg-slate-100 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">
-                <Smartphone className="w-3.5 h-3.5" /> Live Flutter App Preview
+            {/* Right Column (~40%): Live Flutter App Preview */}
+            <div className={`lg:col-span-5 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 p-6 overflow-y-auto ${mobileTab === "form" ? "hidden lg:flex" : "flex"}`}>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-4">
+                <Smartphone className="w-4 h-4 text-blue-600" /> Live Flutter App Preview
               </div>
-              <div className="w-full max-w-[310px] bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="w-full max-w-[330px] bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                 <div className={`h-1.5 w-full ${
                   form.priority === "CRITICAL"
                     ? "bg-red-600"
@@ -874,12 +959,12 @@ export default function AnnouncementsPage() {
                     ? "bg-blue-600"
                     : "bg-slate-400"
                 }`} />
-                <div className="p-5 space-y-3.5">
+                <div className="p-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${getPriorityBadge(form.priority)}`}>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${getPriorityBadge(form.priority)}`}>
                       {form.priority}
                     </span>
-                    <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full">
                       {effectiveCategory}
                     </span>
                   </div>
@@ -889,40 +974,40 @@ export default function AnnouncementsPage() {
                       <img
                         src={form.imageUrl}
                         alt={effectiveOperator}
-                        className="w-11 h-11 rounded-xl object-contain border border-slate-200 dark:border-slate-700 bg-white p-1 shrink-0"
+                        className="w-12 h-12 rounded-xl object-contain border border-slate-200 dark:border-slate-700 bg-white p-1 shrink-0"
                       />
                     ) : (
-                      <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100 dark:border-blue-900">
+                      <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100 dark:border-blue-900">
                         <Megaphone className="w-5 h-5" />
                       </div>
                     )}
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
                         {effectiveOperator}
                       </div>
-                      <h4 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                      <h4 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug break-words">
                         {form.title || "Announcement Title"}
                       </h4>
                     </div>
                   </div>
 
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line break-words">
                     {form.message || "Your announcement description will appear here inside the Flutter Retailer App popup."}
                   </p>
 
                   {form.isMandatory && (
-                    <div className="text-[10px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300 px-2.5 py-1 rounded-md border border-amber-200 dark:border-amber-800">
+                    <div className="text-[11px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300 px-3 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800">
                       {form.isBlockingEmergency
                         ? "Emergency notice: blocks normal app navigation"
                         : "Mandatory: requires acknowledgement"}
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2 pt-1">
+                  <div className="flex items-center gap-2.5 pt-1">
                     {!form.isBlockingEmergency && (
                       <button
                         type="button"
-                        className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                        className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
                       >
                         {form.isMandatory ? "I Understand" : "Dismiss"}
                       </button>
@@ -930,7 +1015,7 @@ export default function AnnouncementsPage() {
                     {form.actionLabel && (
                       <button
                         type="button"
-                        className="flex-1 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold flex items-center justify-center gap-1"
+                        className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold flex items-center justify-center gap-1"
                       >
                         {form.actionLabel}
                         <ExternalLink className="w-3 h-3" />
@@ -942,14 +1027,14 @@ export default function AnnouncementsPage() {
             </div>
           </div>
 
-          <DialogFooter className="pt-3 border-t border-slate-200 dark:border-slate-800">
+          <DialogFooter className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900 gap-2">
             <Button variant="outline" onClick={() => setIsFormOpen(false)}>
               Cancel
             </Button>
             <Button
               onClick={handleSubmitForm}
-              disabled={createMutation.isPending || updateMutation.isPending || !form.title.trim() || !form.message.trim()}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
+              disabled={createMutation.isPending || updateMutation.isPending}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-5"
             >
               {(createMutation.isPending || updateMutation.isPending) && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
